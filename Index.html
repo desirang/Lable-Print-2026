@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Label Print PB-6604</title>
+    <style>
+        @page {
+            size: A4;
+            margin: 0;
+        }
+        body {
+            font-family: Arial, sans-serif;
+            margin: 0;
+            padding: 0;
+            background: #f4f4f4;
+        }
+        .controls {
+            background: #fff;
+            padding: 15px;
+            border-bottom: 1px solid #ccc;
+            text-align: center;
+        }
+        .date-input, select, button {
+            padding: 10px;
+            margin: 5px;
+            font-size: 16px;
+        }
+        .menu-selection {
+            max-width: 800px;
+            margin: 20px auto;
+            background: #fff;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+        }
+        .menu-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 10px 0;
+            border-bottom: 1px solid #eee;
+        }
+        .page {
+            width: 210mm;
+            min-height: 297mm;
+            box-sizing: border-box;
+            background: #fff;
+            margin: 10px auto;
+            padding: 12mm 10mm;
+            box-shadow: 0 0 5px rgba(0,0,0,0.1);
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            grid-template-rows: repeat(6, 1fr);
+            gap: 2mm 5mm;
+            page-break-after: always;
+            position: relative;
+        }
+        .label {
+            width: 105mm;
+            height: 49.5mm;
+            box-sizing: border-box;
+            border: 1px dashed #ccc;
+            padding: 5mm;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+            overflow: hidden;
+            background: #fff;
+        }
+        .label h3 { margin: 0 0 5px 0; font-size: 16px; }
+        .label p { margin: 0; font-size: 12px; color: #555; }
+        @media print {
+            .controls, .menu-selection { display: none !important; }
+            body { background: none; }
+            .page { margin: 0; box-shadow: none; }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="controls">
+        <input type="date" id="dateSelect" class="date-input">
+        <button onclick="generateLabels()">Generate Print Preview</button>
+        <button onclick="window.print()">Print Labels</button>
+    </div>
+
+    <div class="menu-selection" id="menuSelection">
+        <h2>Select Menu & Quantities</h2>
+        <div id="itemList">
+            <!-- Dynamic lunch items will appear here -->
+        </div>
+    </div>
+
+    <div id="printArea"></div>
+
+    <script>
+        const menuData = {
+            "default": [
+                { id: 1, name: "Sodexo Bento - Chicken Curry", side: "Cabbage Poriyal", qty: 0 },
+                { id: 2, name: "Sodexo Bento - Dal Tadka", side: "Beans Poriyal", qty: 0 },
+                { id: 3, name: "1DERFOOD - Veg Biryani", side: "Raita & Salan", qty: 0 },
+                { id: 4, name: "1DERFOOD - Egg Masala", side: "Potato Fry", qty: 0 }
+            ]
+        };
+
+        function populateMenu() {
+            const list = document.getElementById('itemList');
+            list.innerHTML = '';
+            menuData.default.forEach((item, index) => {
+                const div = document.createElement('div');
+                div.className = 'menu-item';
+                div.innerHTML = `
+                    <span><strong>${item.name}</strong> (${item.side})</span>
+                    <input type="number" min="0" value="${item.qty}" onchange="updateQty(${index}, this.value)" style="width: 50px;">
+                `;
+                list.appendChild(div);
+            });
+        }
+
+        function updateQty(index, val) {
+            menuData.default[index].qty = parseInt(val) || 0;
+        }
+
+        function generateLabels() {
+            const container = document.getElementById('printArea');
+            container.innerHTML = '';
+
+            let allItems = [];
+            menuData.default.forEach(item => {
+                for (let i = 0; i < item.qty; i++) {
+                    allItems.push(item);
+                }
+            });
+
+            if (allItems.length === 0) {
+                alert("Please add at least 1 quantity to generate labels.");
+                return;
+            }
+
+            const labelsPerPage = 12;
+            const totalPages = Math.ceil(allItems.length / labelsPerPage);
+
+            for (let page = 0; page < totalPages; page++) {
+                const pageDiv = document.createElement('div');
+                pageDiv.className = 'page';
+
+                for (let i = 0; i < labelsPerPage; i++) {
+                    const itemIndex = page * labelsPerPage + i;
+                    const labelDiv = document.createElement('div');
+                    labelDiv.className = 'label';
+
+                    if (itemIndex < allItems.length) {
+                        const item = allItems[itemIndex];
+                        labelDiv.innerHTML = `
+                            <h3>${item.name}</h3>
+                            <p>Side: ${item.side}</p>
+                            <p>${document.getElementById('dateSelect').value || new Date().toISOString().split('T')[0]}</p>
+                        `;
+                    } else {
+                        // Empty slot to maintain grid alignment
+                        labelDiv.style.border = "none";
+                    }
+                    pageDiv.appendChild(labelDiv);
+                }
+                container.appendChild(pageDiv);
+            }
+            window.print();
+        }
+
+        // Set default date to today
+        document.getElementById('dateSelect').value = new Date().toISOString().split('T')[0];
+        populateMenu();
+    </script>
+</body>
+</html>
