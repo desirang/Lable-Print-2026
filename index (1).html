@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PB-6604 Food Label Printer</title>
+  <style>
+    @page { size: A4 portrait; margin: 0; }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      padding: 0;
+      font-family: Arial, sans-serif;
+      color: #222;
+      background: #f3f4f6;
+    }
+
+    .controls {
+      padding: 16px;
+      text-align: center;
+      background: #fff;
+      border-bottom: 1px solid #ddd;
+    }
+
+    .controls input,
+    .controls button {
+      margin: 5px;
+      padding: 10px 14px;
+      font-size: 16px;
+    }
+
+    .controls button {
+      cursor: pointer;
+      border: 0;
+      border-radius: 5px;
+      background: #185abc;
+      color: white;
+    }
+
+    .controls button.secondary { background: #555; }
+
+    .menu-selection {
+      max-width: 800px;
+      margin: 20px auto;
+      padding: 20px;
+      background: #fff;
+      border-radius: 8px;
+      box-shadow: 0 2px 5px rgba(0,0,0,.08);
+    }
+
+    .menu-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 0;
+      border-bottom: 1px solid #eee;
+    }
+
+    .menu-item input {
+      width: 80px;
+      padding: 7px;
+      font-size: 16px;
+    }
+
+    #status {
+      margin-top: 10px;
+      color: #444;
+      font-size: 14px;
+    }
+
+    #printArea { padding: 1px 0; }
+
+    .page {
+      width: 210mm;
+      height: 297mm;
+      margin: 10px auto;
+      padding: 10mm;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-rows: repeat(6, minmax(0, 1fr));
+      gap: 2mm 5mm;
+      background: #fff;
+      box-shadow: 0 0 5px rgba(0,0,0,.12);
+      page-break-after: always;
+      break-after: page;
+      overflow: hidden;
+    }
+
+    .page:last-child {
+      page-break-after: auto;
+      break-after: auto;
+    }
+
+    .label {
+      min-width: 0;
+      min-height: 0;
+      border: 1px dashed #aaa;
+      padding: 4mm;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      text-align: center;
+      overflow: hidden;
+      overflow-wrap: anywhere;
+    }
+
+    .label h3 {
+      margin: 0 0 5px;
+      font-size: 15px;
+      line-height: 1.25;
+    }
+
+    .label p {
+      margin: 2px 0;
+      font-size: 11px;
+      line-height: 1.25;
+      color: #444;
+    }
+
+    .empty { border: none; }
+
+    @media (max-width: 600px) {
+      .menu-selection { margin: 12px; padding: 14px; }
+      .menu-item { align-items: flex-start; }
+      .page { transform-origin: top left; }
+    }
+
+    @media print {
+      html, body {
+        width: 210mm;
+        margin: 0 !important;
+        padding: 0 !important;
+        background: #fff !important;
+      }
+
+      .controls, .menu-selection { display: none !important; }
+
+      #printArea { padding: 0; }
+
+      .page {
+        width: 210mm;
+        height: 297mm;
+        margin: 0;
+        box-shadow: none;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+    }
+  </style>
+</head>
+<body>
+  <section class="controls">
+    <label for="dateSelect">Label date:</label>
+    <input type="date" id="dateSelect">
+    <button type="button" id="generateBtn">Generate Preview</button>
+    <button type="button" id="printBtn">Print Labels</button>
+    <button type="button" class="secondary" id="clearBtn">Clear Quantities</button>
+  </section>
+
+  <section class="menu-selection" id="menuSelection">
+    <h2>Select Menu &amp; Quantities</h2>
+    <div id="itemList"></div>
+    <div id="status" aria-live="polite">Enter quantities, then select Generate Preview.</div>
+  </section>
+
+  <main id="printArea"></main>
+
+  <script>
+    const menuItems = [
+      { id: 1, name: "Sodexo Bento - Chicken Curry", side: "Cabbage Poriyal", qty: 0 },
+      { id: 2, name: "Sodexo Bento - Dal Tadka", side: "Beans Poriyal", qty: 0 },
+      { id: 3, name: "1DERFOOD - Veg Biryani", side: "Raita & Salan", qty: 0 },
+      { id: 4, name: "1DERFOOD - Egg Masala", side: "Potato Fry", qty: 0 }
+    ];
+
+    const itemList = document.getElementById("itemList");
+    const printArea = document.getElementById("printArea");
+    const status = document.getElementById("status");
+    const dateSelect = document.getElementById("dateSelect");
+
+    function getLocalDate() {
+      const now = new Date();
+      const year = now.getFullYear();
+      const month = String(now.getMonth() + 1).padStart(2, "0");
+      const day = String(now.getDate()).padStart(2, "0");
+      return `${year}-${month}-${day}`;
+    }
+
+    dateSelect.value = getLocalDate();
+
+    function populateMenu() {
+      itemList.innerHTML = "";
+
+      menuItems.forEach((item, index) => {
+        const row = document.createElement("div");
+        row.className = "menu-item";
+
+        const description = document.createElement("span");
+        const name = document.createElement("strong");
+        name.textContent = item.name;
+        description.append(name, document.createTextNode(" (" + item.side + ")"));
+
+        const quantity = document.createElement("input");
+        quantity.type = "number";
+        quantity.min = "0";
+        quantity.step = "1";
+        quantity.inputMode = "numeric";
+        quantity.value = item.qty;
+        quantity.setAttribute("aria-label", "Quantity for " + item.name);
+        quantity.addEventListener("input", () => {
+          item.qty = Math.max(0, Math.floor(Number(quantity.value) || 0));
+          quantity.value = item.qty;
+          status.textContent = "Quantities updated. Select Generate Preview to refresh labels.";
+        });
+
+        row.append(description, quantity);
+        itemList.appendChild(row);
+      });
+    }
+
+    function makeLabel(item, dateText) {
+      const label = document.createElement("div");
+      label.className = "label";
+
+      const heading = document.createElement("h3");
+      heading.textContent = item.name;
+
+      const side = document.createElement("p");
+      side.textContent = "Side: " + item.side;
+
+      const date = document.createElement("p");
+      date.textContent = dateText;
+
+      label.append(heading, side, date);
+      return label;
+    }
+
+    function generateLabels() {
+      printArea.innerHTML = "";
+
+      const totalLabels = menuItems.reduce((sum, item) => sum + item.qty, 0);
+      if (totalLabels === 0) {
+        status.textContent = "Please enter at least 1 quantity before generating labels.";
+        return false;
+      }
+
+      const dateText = dateSelect.value || getLocalDate();
+      const labelsPerPage = 12;
+      const totalPages = Math.ceil(totalLabels / labelsPerPage);
+      let labelNumber = 0;
+
+      for (let pageNumber = 0; pageNumber < totalPages; pageNumber++) {
+        const page = document.createElement("section");
+        page.className = "page";
+
+        for (let slot = 0; slot < labelsPerPage; slot++) {
+          const label = document.createElement("div");
+
+          if (labelNumber < totalLabels) {
+            let selectedItem = null;
+            let count = labelNumber;
+
+            for (const item of menuItems) {
+              if (count < item.qty) {
+                selectedItem = item;
+                break;
+              }
+              count -= item.qty;
+            }
+
+            page.appendChild(makeLabel(selectedItem, dateText));
+            labelNumber++;
+          } else {
+            label.className = "label empty";
+            page.appendChild(label);
+          }
+        }
+
+        printArea.appendChild(page);
+      }
+
+      status.textContent = `${totalLabels} label(s) generated across ${totalPages} A4 page(s).`;
+      return true;
+    }
+
+    document.getElementById("generateBtn").addEventListener("click", generateLabels);
+
+    document.getElementById("printBtn").addEventListener("click", () => {
+      if (printArea.children.length === 0 && !generateLabels()) return;
+      window.print();
+    });
+
+    document.getElementById("clearBtn").addEventListener("click", () => {
+      menuItems.forEach(item => item.qty = 0);
+      populateMenu();
+      printArea.innerHTML = "";
+      status.textContent = "All quantities cleared.";
+    });
+
+    populateMenu();
+  </script>
+</body>
+</html>
